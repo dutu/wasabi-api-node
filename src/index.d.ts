@@ -100,6 +100,7 @@ export interface WasabiWallet<RejectRpcErrors extends boolean = boolean> {
   listUnspentCoins<Result = unknown>(options?: WasabiRequestOptions): Promise<WasabiRpcResponse<Result, RejectRpcErrors>>
   getNewAddress<Result = unknown>(params?: unknown, options?: WasabiRequestOptions): Promise<WasabiRpcResponse<Result, RejectRpcErrors>>
   listKeys<Result = unknown>(options?: WasabiRequestOptions): Promise<WasabiRpcResponse<Result, RejectRpcErrors>>
+  setLabel<Result = unknown>(params?: unknown, options?: WasabiRequestOptions): Promise<WasabiRpcResponse<Result, RejectRpcErrors>>
   /** Build and broadcast a transaction. */
   send<Result = unknown>(params?: unknown, options?: WasabiRequestOptions): Promise<WasabiRpcResponse<Result, RejectRpcErrors>>
   /** Build a transaction without broadcasting it. */

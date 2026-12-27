@@ -50,6 +50,7 @@ const walletResponses: Promise<WasabiRpcSuccessResponse>[] = [
   wallet.listUnspentCoins(),
   wallet.getNewAddress(['Invoice', false], options),
   wallet.listKeys(),
+  wallet.setLabel({ address: 'bc1qexample', label: 'Invoice' }),
   wallet.send({ payments: [] }),
   wallet.build([]),
   wallet.buildUnsafeTransaction([]),

@@ -90,6 +90,7 @@ See [ADVANCED_USAGE.md](https://github.com/dutu/wasabi-api-node/blob/master/ADVA
 ## Public API
 
 All RPC methods return a Promise resolving to the complete JSON-RPC response. Read the Wasabi result from `response.result`; the client does not unwrap or transform it.
+The module supports all 27 documented RPC methods plus the experimental `query` method. Generic `call()` methods remain available for future RPC additions.
 
 ### Client methods
 
@@ -122,6 +123,7 @@ Create a handle with `const wallet = client.wallet('Wallet name')`.
 | `listUnspentCoins(options)` | `listunspentcoins` |
 | `getNewAddress(params, options)` | `getnewaddress` |
 | `listKeys(options)` | `listkeys` |
+| `setLabel(params, options)` | `setlabel` |
 | `send(params, options)` | `send` |
 | `build(params, options)` | `build` |
 | `buildUnsafeTransaction(params, options)` | `buildunsafetransaction` |

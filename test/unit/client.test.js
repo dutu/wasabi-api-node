@@ -213,6 +213,7 @@ const parameterizedMethods = [
   ['wallet', 'send', { payments: [{ sendto: 'address', amount: 12345 }], coins: [], feeTarget: 2 }],
   ['wallet', 'build', { payments: [{ sendto: 'address', amount: 12345 }], coins: [], feeRate: 1.5 }],
   ['wallet', 'buildUnsafeTransaction', { payments: [], coins: [], feeRate: 1000 }],
+  ['wallet', 'setLabel', { address: 'bc1qexample', label: 'Invoice', future: { raw: true } }],
   ['wallet', 'speedUpTransaction', ['transaction-id', 'password']],
   ['wallet', 'cancelTransaction', ['transaction-id', 'password']],
   ['wallet', 'excludeFromCoinJoin', ['transaction-id', 0, true]],
@@ -234,6 +235,7 @@ const rpcCalls = [
   ['listUnspentCoins', (client, options) => client.wallet('Savings').listUnspentCoins(options)],
   ['listKeys', (client, options) => client.wallet('Savings').listKeys(options)],
   ['getNewAddress', (client, options) => client.wallet('Savings').getNewAddress(['Invoice', false], options), 'getnewaddress', ['Invoice', false]],
+  ['setLabel', (client, options) => client.wallet('Savings').setLabel(['bc1qexample', 'Invoice'], options), 'setlabel', ['bc1qexample', 'Invoice']],
   ['listPaymentsInCoinJoin', (client, options) => client.wallet('Savings').listPaymentsInCoinJoin(options)],
   ['stopCoinJoin', (client, options) => client.wallet('Savings').stopCoinJoin(options)],
   ['client.call', (client, options) => client.call('futureRootMethod', { id: 'parameter-id' }, options), 'futureRootMethod', { id: 'parameter-id' }],
@@ -335,6 +337,19 @@ test('getNewAddress forwards named parameters unchanged and delegates validation
   assert.deepEqual(calls[0].request.params, { label: 'Invoice', isTaproot: true, future: { raw: true } })
   assert.equal(calls[1].request.params, null)
   assert.ok(calls.every(({ request }) => request.method === 'getnewaddress'))
+})
+
+test('setLabel maps to setlabel at the wallet endpoint and forwards parameters unchanged', async (context) => {
+  const calls = mockRpc(context)
+  const params = { address: 'bc1qexample', label: 'Invoice', future: { raw: true } }
+  const wallet = new WasabiClient(credentials).wallet('Savings')
+
+  await wallet.setLabel(params, { id: 'set-label' })
+
+  assert.equal(calls[0].url, 'http://127.0.0.1:37128/Savings')
+  assert.equal(calls[0].request.method, 'setlabel')
+  assert.equal(calls[0].request.id, 'set-label')
+  assert.deepEqual(calls[0].request.params, params)
 })
 
 for (const [method, call, rpcMethod = method.toLowerCase(), params,

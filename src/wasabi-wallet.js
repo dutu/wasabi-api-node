@@ -32,6 +32,11 @@ export class WasabiWallet {
     return this.#request('listkeys', options)
   }
 
+  /** Forward Wasabi's label parameters without interpreting them. */
+  setLabel(params, options) {
+    return this.#request('setlabel', options, params)
+  }
+
   getWalletInfo(options) {
     return this.#request('getwalletinfo', options)
   }
