@@ -15,7 +15,7 @@ const client = new WasabiClient({
 })
 ```
 
-Both `socks5://` and `socks5h://` pass destination hostnames to the proxy for resolution. The client does not resolve `.onion` or other destination names locally.
+Both `socks5://` and `socks5h://` pass destination hostnames to the proxy for resolution. The client does not resolve `.onion` or other destination names locally. If the proxy connection fails, the request rejects without falling back to a direct connection.
 
 A proxy URL requires a host and explicit port. It cannot contain a path, query or fragment. For proxy authentication, include URL-encoded credentials:
 

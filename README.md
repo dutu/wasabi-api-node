@@ -23,7 +23,7 @@ The client stays close to Wasabi's protocol: request parameters are forwarded un
 
 Node.js 22.13.0 or later is required. The package uses native ES modules and has no build step.
 
-Wasabi's JSON-RPC server must be enabled separately. See the [official Wasabi RPC documentation](https://docs.wasabiwallet.io/using-wasabi/RPC.html) for server setup, parameters and response schemas.
+Wasabi's JSON-RPC server must be enabled separately. The default local RPC endpoint is `http://127.0.0.1:37128/`. See the [official Wasabi RPC documentation](https://docs.wasabiwallet.io/using-wasabi/RPC.html) for server setup, parameters and response schemas.
 
 ## Installation
 
@@ -35,7 +35,7 @@ Use a `.mjs` file or set `"type": "module"` in your application's `package.json`
 
 ## Quick start
 
-The package exports `WasabiClient` as both the default and a named export.
+The package exports `WasabiClient` as both the default and a named export. Set the environment variables below to your Wasabi RPC URL and credentials.
 
 ```js
 import WasabiClient from 'wasabi-api-node'
@@ -72,7 +72,7 @@ console.log(unspentCoins.result)
 | `proxyUrl` | string | None | Optional `socks5://` or `socks5h://` proxy URL with an explicit port. Cannot be combined with `dispatcher`. |
 | `proxyPooling` | boolean | `false` | Reuse owned proxy connections across requests. Requires `proxyUrl`; release them with `await client.close()`. |
 | `dispatcher` | Undici dispatcher | None | Optional caller-owned transport for custom TLS or mutual TLS. The client does not close it. Cannot be combined with `proxyUrl`. |
-| `timeoutMs` | integer | `30000` | Positive timeout in milliseconds for each dispatched request. |
+| `timeoutMs` | integer | `30000` | Request timeout in milliseconds (1 to 2147483647), excluding time spent waiting in the client's request queue. |
 | `rejectRpcErrors` | boolean | `true` | Throw `WasabiRpcError` for JSON-RPC error responses. Set to `false` to return the complete error response. |
 
 ```js
@@ -89,8 +89,9 @@ See [ADVANCED_USAGE.md](https://github.com/dutu/wasabi-api-node/blob/master/ADVA
 
 ## Public API
 
-All RPC methods return a Promise resolving to the complete JSON-RPC response. Read the Wasabi result from `response.result`; the client does not unwrap or transform it.
-The module supports all 27 documented RPC methods plus the experimental `query` method. Generic `call()` methods remain available for future RPC additions.
+RPC methods resolve with the complete JSON-RPC response on success. Read the Wasabi result from `response.result`; the client does not unwrap or transform it. Successful responses from methods that return no value, such as `loadWallet()` and `setLabel()`, may omit `result`.
+
+The module supports all 27 documented RPC methods plus the experimental `query` method in Wasabi Wallet v2.8.5. Generic `call()` methods remain available for future RPC additions.
 
 ### Client methods
 
@@ -107,13 +108,15 @@ The module supports all 27 documented RPC methods plus the experimental `query` 
 | `stop(options)` | `stop` |
 | `call(method, params, options)` | Any root-level RPC method |
 | `wallet(walletName)` | Creates a local wallet handle |
-| `close()` | Drains accepted requests and closes an owned proxy pool |
+| `close()` | Drains accepted requests and permanently closes the client |
 
 `query()` calls Wasabi's experimental Scheme scripting endpoint and requires Wasabi's scripting feature to be enabled on the server.
 
+`close()` waits for accepted requests, releases any owned proxy pool and rejects subsequent RPC calls from the client or its wallet handles, even when proxy pooling is disabled. Caller-owned dispatchers remain open. Repeated calls return the same Promise.
+
 ### Wallet methods
 
-Create a handle with `const wallet = client.wallet('Wallet name')`.
+Create a handle with `const wallet = client.wallet('Wallet name')`. The read-only `wallet.walletName` property exposes the configured wallet name.
 
 | Method | Wasabi RPC method |
 | --- | --- |
@@ -140,9 +143,9 @@ Create a handle with `const wallet = client.wallet('Wallet name')`.
 
 ### Parameters and request IDs
 
-Methods that take Wasabi parameters accept the documented object or array form as their first argument. Parameters are serialized unchanged; Wasabi validates their contents. An omitted `params` value is omitted from the JSON-RPC request.
+Methods that take Wasabi parameters accept an object with the exact RPC parameter names or an array in RPC parameter order. Parameters are forwarded unchanged; Wasabi validates their contents. Unknown named parameters may be ignored by Wasabi. If `params` is `undefined`, it is omitted from the request.
 
-Each method accepts an optional final `options` object. Use `options.id` to set a non-empty string JSON-RPC request ID. If it is omitted, the client generates a UUID.
+Each RPC method accepts an optional final `options` object. Use `options.id` to set a non-empty string JSON-RPC request ID. If it is omitted, the client generates a UUID.
 
 ```js
 const loading = await client.loadWallet(
@@ -177,12 +180,12 @@ Requests sent through one client are serialized, matching Wasabi's request handl
 
 ## Errors
 
-All package error classes extend `WasabiError`.
+All custom error classes extend `WasabiError`. Input validation may throw the native `TypeError`.
 
 | Error class | Cause | Details |
 | --- | --- | --- |
 | `TypeError` | Invalid constructor options, wallet name, method name, request options, request ID or unserializable parameters | The request is not sent. |
-| `WasabiTransportError` | Connection, proxy, timeout, body-read or owned-dispatcher cleanup failure, or a call after `close()` | The underlying failure is in `error.cause`. |
+| `WasabiTransportError` | Connection, proxy, timeout, body-read or owned-dispatcher cleanup failure, or a call after `close()` | The underlying failure, when available, is in `error.cause`. |
 | `WasabiHttpError` | Non-2xx HTTP response, including an unfollowed redirect | `method`, `status`, `statusText` and response `body`. |
 | `WasabiResponseError` | Invalid JSON, malformed JSON-RPC envelope or a response ID mismatch | A JSON parsing failure is available as `error.cause`. |
 | `WasabiRpcError` | JSON-RPC error response when `rejectRpcErrors` is `true` | `method`, `code`, `data` and the complete `response`. |
