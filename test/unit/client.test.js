@@ -332,9 +332,9 @@ for (const target of ['client', 'wallet']) {
 test('getNewAddress forwards named parameters unchanged and delegates validation to Wasabi', async (context) => {
   const calls = mockRpc(context)
   const wallet = new WasabiClient(credentials).wallet('Savings')
-  await wallet.getNewAddress({ label: 'Invoice', isTaproot: true, future: { raw: true } })
+  await wallet.getNewAddress({ label: 'Invoice', taproot: true, future: { raw: true } })
   await wallet.getNewAddress(null)
-  assert.deepEqual(calls[0].request.params, { label: 'Invoice', isTaproot: true, future: { raw: true } })
+  assert.deepEqual(calls[0].request.params, { label: 'Invoice', taproot: true, future: { raw: true } })
   assert.equal(calls[1].request.params, null)
   assert.ok(calls.every(({ request }) => request.method === 'getnewaddress'))
 })

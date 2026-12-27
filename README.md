@@ -152,7 +152,7 @@ const loading = await client.loadWallet(
 
 const wallet = client.wallet('My Wallet')
 const address = await wallet.getNewAddress(
-  { label: 'Invoice', isTaproot: false },
+  { label: 'Invoice', taproot: false },
   { id: 'new-address' }
 )
 ```

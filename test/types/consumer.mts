@@ -37,7 +37,7 @@ const rootResponses: Promise<WasabiRpcSuccessResponse>[] = [
   client.getFeeRates(),
   client.loadWallet(['Savings'], options),
   client.createWallet({ walletName: 'Savings', password: 'password' }),
-  client.recoverWallet(['Savings', 'password', 'mnemonic']),
+  client.recoverWallet(['Savings', 'mnemonic', 'password']),
   client.broadcast(['transaction']),
   client.query(['script']),
   client.stop(),
