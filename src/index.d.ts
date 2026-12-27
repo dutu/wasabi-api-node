@@ -88,6 +88,8 @@ export class WasabiClient<RejectRpcErrors extends boolean = true> {
   wallet(walletName: string): WasabiWallet<RejectRpcErrors>
 }
 
+export default WasabiClient
+
 /** A wallet handle obtained through client.wallet(); exported as a type only. */
 export interface WasabiWallet<RejectRpcErrors extends boolean = boolean> {
   readonly walletName: string

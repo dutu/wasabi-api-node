@@ -2,20 +2,19 @@ import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { createConnection, createServer as createTcpServer } from 'node:net'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { getGlobalDispatcher } from 'undici'
 import { WasabiClient, WasabiHttpError, WasabiResponseError, WasabiRpcError, WasabiTransportError } from 'wasabi-api-node'
+import { tlsFixture } from '../helpers/tls-fixture.js'
 
 const credentials = { rpcUrl: 'http://127.0.0.1:37128/', rpcUsername: 'rpc-user', rpcPassword: 'rpc-password' }
 const onionHost = `${'a'.repeat(56)}.onion`
-const certificatePath = fileURLToPath(new URL('./fixtures/proxy-cert.pem', import.meta.url))
+const { cert: certificate, certPath: certificatePath, key: privateKey } = tlsFixture
 const execFileAsync = promisify(execFile)
 
 const createFixture = async function createFixture(context, {
@@ -61,8 +60,8 @@ const createFixture = async function createFixture(context, {
   }
   const httpServer = secure
     ? createHttpsServer({
-      key: readFileSync(new URL('./fixtures/proxy-key.pem', import.meta.url)),
-      cert: readFileSync(certificatePath)
+      key: privateKey,
+      cert: certificate
     }, handleRequest)
     : createHttpServer(handleRequest)
 

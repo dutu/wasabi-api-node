@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
 import { createServer, request as httpRequest } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { Agent, getGlobalDispatcher } from 'undici'
 import { WasabiClient, WasabiTransportError } from 'wasabi-api-node'
+import { tlsFixture } from '../helpers/tls-fixture.js'
 
-const certificatePath = fileURLToPath(new URL('./fixtures/proxy-cert.pem', import.meta.url))
+const {
+  cert: certificate,
+  certPath: certificatePath,
+  key: privateKey
+} = tlsFixture
 
 test('HTTPS reverse proxies preserve authentication, encoded wallet paths and parameter arrays', async (context) => {
   const calls = []
@@ -31,8 +34,8 @@ test('HTTPS reverse proxies preserve authentication, encoded wallet paths and pa
     })
   })
   const reverseProxy = createHttpsServer({
-    key: readFileSync(new URL('./fixtures/proxy-key.pem', import.meta.url)),
-    cert: readFileSync(certificatePath)
+    key: privateKey,
+    cert: certificate
   }, (request, response) => {
     const forwarded = httpRequest({
       hostname: '127.0.0.1',
@@ -73,7 +76,7 @@ test('HTTPS reverse proxies preserve authentication, encoded wallet paths and pa
   assert.equal(calls.length, 0)
 
   const globalDispatcher = getGlobalDispatcher()
-  const dispatcher = new Agent({ connect: { ca: readFileSync(certificatePath) } })
+  const dispatcher = new Agent({ connect: { ca: certificate } })
   context.after(() => dispatcher.destroy())
   const client = new WasabiClient({ ...options, dispatcher })
   const status = await client.getStatus()
@@ -98,9 +101,12 @@ test('HTTPS reverse proxies preserve authentication, encoded wallet paths and pa
 })
 
 test('caller-supplied dispatchers support mutual TLS and sharing between clients', async (context) => {
-  const cert = readFileSync(certificatePath)
-  const key = readFileSync(new URL('./fixtures/proxy-key.pem', import.meta.url))
-  const server = createHttpsServer({ key, cert, ca: cert, requestCert: true }, (request, response) => {
+  const server = createHttpsServer({
+    key: privateKey,
+    cert: certificate,
+    ca: certificate,
+    requestCert: true
+  }, (request, response) => {
     assert.equal(request.socket.authorized, true)
     let body = ''
     request.setEncoding('utf8')
@@ -122,8 +128,8 @@ test('caller-supplied dispatchers support mutual TLS and sharing between clients
     rpcUsername: 'rpc-user',
     rpcPassword: 'rpc-password'
   }
-  const withoutCertificate = new Agent({ connect: { ca: cert } })
-  const dispatcher = new Agent({ connect: { ca: cert, cert, key } })
+  const withoutCertificate = new Agent({ connect: { ca: certificate } })
+  const dispatcher = new Agent({ connect: { ca: certificate, cert: certificate, key: privateKey } })
   context.after(() => Promise.all([withoutCertificate.destroy(), dispatcher.destroy()]))
   await assert.rejects(new WasabiClient({ ...options, dispatcher: withoutCertificate }).getStatus(), WasabiTransportError)
   assert.equal(withoutCertificate.closed, false)

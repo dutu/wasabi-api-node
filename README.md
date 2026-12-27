@@ -1,37 +1,44 @@
 # wasabi-api-node
 
-[![CI](https://github.com/dutu/wasabi-api-node/actions/workflows/ci.yml/badge.svg)](https://github.com/dutu/wasabi-api-node/actions/workflows/ci.yml)
+[![Tests](https://github.com/dutu/wasabi-api-node/actions/workflows/nodejs-ci.yml/badge.svg)](https://github.com/dutu/wasabi-api-node/actions/workflows/nodejs-ci.yml)
 
-A small, unofficial Node.js client for the Wasabi Wallet JSON-RPC API. Requires
-**Node.js >= 22**.
+**wasabi-api-node** is a lightweight Node.js client for the Wasabi Wallet JSON-RPC API. It supports HTTP Basic Authentication, optional SOCKS5 routing, HTTPS reverse proxies and custom TLS dispatchers.
 
-Connects to Wasabi's plaintext HTTP RPC server, with optional SOCKS5 proxying. 
-HTTPS can be used when the RPC server is exposed through a TLS-terminating reverse proxy or gateway.
+The client stays close to Wasabi's protocol: request parameters are forwarded unchanged, complete JSON-RPC responses are returned and wallet-specific business logic is not implemented.
 
-The library is intentionally thin: RPC responses are returned in their original
-JSON-RPC form and Wasabi-specific accounting or business logic is not added.
+## Contents
 
-For server setup, RPC parameters and response definitions, see the
-[official Wasabi RPC documentation](https://docs.wasabiwallet.io/using-wasabi/RPC.html).
+* [Requirements](#requirements)
+* [Installation](#installation)
+* [Quick start](#quick-start)
+* [Constructor configuration](#constructor-configuration)
+* [Public API](#public-api)
+* [Errors](#errors)
+* [Debugging](#debugging)
+* [Release notes](#release-notes)
+* [Documentation](#documentation)
+* [License](#license)
+
+## Requirements
+
+Node.js 22.13.0 or later is required. The package uses native ES modules and has no build step.
+
+Wasabi's JSON-RPC server must be enabled separately. See the [official Wasabi RPC documentation](https://docs.wasabiwallet.io/using-wasabi/RPC.html) for server setup, parameters and response schemas.
 
 ## Installation
-
-Using npm:
 
 ```sh
 npm install wasabi-api-node
 ```
 
-Using Yarn:
+Use a `.mjs` file or set `"type": "module"` in your application's `package.json`.
 
-```sh
-yarn add wasabi-api-node
-```
+## Quick start
 
-## Usage
+The package exports `WasabiClient` as both the default and a named export.
 
 ```js
-import { WasabiClient } from 'wasabi-api-node'
+import WasabiClient from 'wasabi-api-node'
 
 const client = new WasabiClient({
   rpcUrl: process.env.WASABI_RPC_URL,
@@ -42,234 +49,190 @@ const client = new WasabiClient({
 await client.loadWallet(['My Wallet'])
 
 const wallet = client.wallet('My Wallet')
-
 const walletInfo = await wallet.getWalletInfo()
 const history = await wallet.getHistory()
 const unspentCoins = await wallet.listUnspentCoins()
 
-console.log(walletInfo.result, history.result, unspentCoins.result)
+console.log(walletInfo.result)
+console.log(history.result)
+console.log(unspentCoins.result)
 ```
 
-## Connection options
+`client.wallet(name)` creates a local wallet handle without making an RPC request, loading the wallet or checking that it exists. Calls through different wallet handles share the same client connection settings and request queue.
 
-Pass these settings to `new WasabiClient({ ... })`:
+## Constructor configuration
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `rpcUrl` | No default | Required root HTTP or HTTPS URL, including any port or reverse-proxy prefix, e.g. `http://127.0.0.1:37128/` or `https://rpc.example.com/wasabi/`. URL credentials, query strings and fragments are rejected. |
-| `rpcUsername` | No default | Required non-empty HTTP Basic Auth username. Cannot contain `:`. |
-| `rpcPassword` | No default | Required non-empty HTTP Basic Auth password. |
-| `proxyUrl` | None | Optional SOCKS5 proxy URL with an explicit port, e.g. `socks5h://127.0.0.1:9050`. See the [proxy guide](./docs/proxy.md) for Tor setup, authentication and connection pooling. |
-| `proxyPooling` | `false` | Reuse the client's SOCKS5 connections across requests. Requires `proxyUrl`. Release the pool with `await client.close()`. |
-| `dispatcher` | None | Optional caller-owned Undici `Dispatcher` for custom TLS or transport settings. Cannot be combined with `proxyUrl`; configure any proxying in the dispatcher instead. See [Custom TLS and dispatchers](./docs/tls.md). |
-| `timeoutMs` | `30000` | Positive integer timeout in milliseconds covering connection setup and reading the response. The timeout starts when the request is sent. |
-| `rejectRpcErrors` | `true` | When `true`, RPC methods throw `WasabiRpcError` for JSON-RPC error responses. When `false`, the complete JSON-RPC error response is returned instead. See [Errors](#errors). |
+`new WasabiClient(options)` accepts one options object:
 
-## Implemented RPC methods
-
-Root-level RPC methods are exposed directly by `WasabiClient`.
-
-Wallet-specific RPC methods are accessed through `client.wallet('Wallet name')`.
-
-One client can access multiple wallets. Calling `wallet()` makes no RPC request,
-does not verify that the wallet exists, and does not load the wallet. Use
-`loadWallet()` separately when required.
-
-Wallet names are encoded automatically when constructing request URLs. Wallet
-names must be non-empty strings and cannot be `.` or `..`.
-
-| Object | Method | Wasabi RPC method |
-| --- | --- | --- |
-| Client | `getStatus(options)` | `getstatus` |
-| Client | `listWallets(options)` | `listwallets` |
-| Client | `getFeeRates(options)` | `getfeerates` |
-| Client | `loadWallet(params, options)` | `loadwallet` |
-| Client | `createWallet(params, options)` | `createwallet` |
-| Client | `recoverWallet(params, options)` | `recoverwallet` |
-| Client | `broadcast(params, options)` | `broadcast` |
-| Client | `query(params, options)` | `query` |
-| Client | `stop(options)` | `stop` |
-| Wallet | `getWalletInfo(options)` | `getwalletinfo` |
-| Wallet | `getHistory(options)` | `gethistory` |
-| Wallet | `listCoins(options)` | `listcoins` |
-| Wallet | `listUnspentCoins(options)` | `listunspentcoins` |
-| Wallet | `getNewAddress(params, options)` | `getnewaddress` |
-| Wallet | `listKeys(options)` | `listkeys` |
-| Wallet | `send(params, options)` | `send` |
-| Wallet | `build(params, options)` | `build` |
-| Wallet | `buildUnsafeTransaction(params, options)` | `buildunsafetransaction` |
-| Wallet | `speedUpTransaction(params, options)` | `speeduptransaction` |
-| Wallet | `cancelTransaction(params, options)` | `canceltransaction` |
-| Wallet | `excludeFromCoinJoin(params, options)` | `excludefromcoinjoin` |
-| Wallet | `startCoinJoin(params, options)` | `startcoinjoin` |
-| Wallet | `payInCoinJoin(params, options)` | `payincoinjoin` |
-| Wallet | `listPaymentsInCoinJoin(options)` | `listpaymentsincoinjoin` |
-| Wallet | `cancelPaymentInCoinJoin(params, options)` | `cancelpaymentincoinjoin` |
-| Wallet | `startCoinJoinSweep(params, options)` | `startcoinjoinsweep` |
-| Wallet | `stopCoinJoin(options)` | `stopcoinjoin` |
-
-The library provides a dedicated method for each of the 26 RPC methods documented by Wasabi.
-It also exposes the experimental `query` method implemented by `WasabiJsonRpcService`, which requires Wasabi's experimental `scripting` feature.
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `rpcUrl` | string | Required | Root HTTP or HTTPS URL, including the port and any reverse-proxy prefix. URL credentials, query strings and fragments are rejected. |
+| `rpcUsername` | string | Required | Non-empty HTTP Basic Authentication username. A colon is not allowed. |
+| `rpcPassword` | string | Required | Non-empty HTTP Basic Authentication password. |
+| `proxyUrl` | string | None | Optional `socks5://` or `socks5h://` proxy URL with an explicit port. Cannot be combined with `dispatcher`. |
+| `proxyPooling` | boolean | `false` | Reuse owned proxy connections across requests. Requires `proxyUrl`; release them with `await client.close()`. |
+| `dispatcher` | Undici dispatcher | None | Optional caller-owned transport for custom TLS or mutual TLS. The client does not close it. Cannot be combined with `proxyUrl`. |
+| `timeoutMs` | integer | `30000` | Positive timeout in milliseconds for each dispatched request. |
+| `rejectRpcErrors` | boolean | `true` | Throw `WasabiRpcError` for JSON-RPC error responses. Set to `false` to return the complete error response. |
 
 ```js
-const address = await wallet.getNewAddress(['Invoice', false])
-const keys = await wallet.listKeys()
-const transaction = await wallet.build(buildParams, { id: 'build-1' })
-const status = await client.getStatus({ id: 'status-1' })
+const client = new WasabiClient({
+  rpcUrl: 'https://rpc.example.com/wasabi/',
+  rpcUsername: 'rpc-user',
+  rpcPassword: 'rpc-password',
+  timeoutMs: 10000,
+  rejectRpcErrors: false
+})
 ```
 
-## Calling methods
+See [ADVANCED_USAGE.md](https://github.com/dutu/wasabi-api-node/blob/master/ADVANCED_USAGE.md) for SOCKS5 and custom TLS examples.
 
-Methods that require RPC parameters accept Wasabi's documented `params` value as
-their first argument.
+## Public API
 
-An optional final `options` argument can be used to specify the JSON-RPC request
-ID.
+All RPC methods return a Promise resolving to the complete JSON-RPC response. Read the Wasabi result from `response.result`; the client does not unwrap or transform it.
+
+### Client methods
+
+| Method | Wasabi RPC method |
+| --- | --- |
+| `getStatus(options)` | `getstatus` |
+| `listWallets(options)` | `listwallets` |
+| `getFeeRates(options)` | `getfeerates` |
+| `loadWallet(params, options)` | `loadwallet` |
+| `createWallet(params, options)` | `createwallet` |
+| `recoverWallet(params, options)` | `recoverwallet` |
+| `broadcast(params, options)` | `broadcast` |
+| `query(params, options)` | `query` |
+| `stop(options)` | `stop` |
+| `call(method, params, options)` | Any root-level RPC method |
+| `wallet(walletName)` | Creates a local wallet handle |
+| `close()` | Drains accepted requests and closes an owned proxy pool |
+
+`query()` calls Wasabi's experimental Scheme scripting endpoint and requires Wasabi's scripting feature to be enabled on the server.
+
+### Wallet methods
+
+Create a handle with `const wallet = client.wallet('Wallet name')`.
+
+| Method | Wasabi RPC method |
+| --- | --- |
+| `getWalletInfo(options)` | `getwalletinfo` |
+| `getHistory(options)` | `gethistory` |
+| `listCoins(options)` | `listcoins` |
+| `listUnspentCoins(options)` | `listunspentcoins` |
+| `getNewAddress(params, options)` | `getnewaddress` |
+| `listKeys(options)` | `listkeys` |
+| `send(params, options)` | `send` |
+| `build(params, options)` | `build` |
+| `buildUnsafeTransaction(params, options)` | `buildunsafetransaction` |
+| `speedUpTransaction(params, options)` | `speeduptransaction` |
+| `cancelTransaction(params, options)` | `canceltransaction` |
+| `excludeFromCoinJoin(params, options)` | `excludefromcoinjoin` |
+| `startCoinJoin(params, options)` | `startcoinjoin` |
+| `payInCoinJoin(params, options)` | `payincoinjoin` |
+| `listPaymentsInCoinJoin(options)` | `listpaymentsincoinjoin` |
+| `cancelPaymentInCoinJoin(params, options)` | `cancelpaymentincoinjoin` |
+| `startCoinJoinSweep(params, options)` | `startcoinjoinsweep` |
+| `stopCoinJoin(options)` | `stopcoinjoin` |
+| `call(method, params, options)` | Any wallet-level RPC method |
+
+### Parameters and request IDs
+
+Methods that take Wasabi parameters accept the documented object or array form as their first argument. Parameters are serialized unchanged; Wasabi validates their contents. An omitted `params` value is omitted from the JSON-RPC request.
+
+Each method accepts an optional final `options` object. Use `options.id` to set a non-empty string JSON-RPC request ID. If it is omitted, the client generates a UUID.
 
 ```js
-const params = ['My Wallet']
-const options = { id: '2' }
-
-const response = await client.loadWallet(params, options)
+const loading = await client.loadWallet(
+  { walletName: 'My Wallet' },
+  { id: 'load-wallet' }
+)
 
 const wallet = client.wallet('My Wallet')
-const history = await wallet.getHistory({ id: 'history-1' })
+const address = await wallet.getNewAddress(
+  { label: 'Invoice', isTaproot: false },
+  { id: 'new-address' }
+)
 ```
 
-| Argument | Default | Description |
-| --- | --- | --- |
-| `params` | Required for methods with RPC parameters | Wasabi's documented `params` value, passed directly in its array or object form. |
-| `options` | Optional | Pass `{ id: '2' }` to specify a non-empty string JSON-RPC request ID. If `options.id` is omitted or `undefined`, a UUID is generated automatically. The response ID must match the request ID. |
-
-For methods without RPC parameters, the optional `options` object is the first
-and only argument:
+Methods without Wasabi parameters accept `options` as their only argument:
 
 ```js
 const status = await client.getStatus({ id: 'status-1' })
 ```
 
-## Responses
-
-RPC methods resolve with the complete JSON-RPC response.
-
-The library deliberately does not unwrap successful responses. Access the RPC
-result through `response.result`.
-
-For example:
+Use `call(method, params, options)` for a new or experimental Wasabi RPC method that does not yet have a dedicated wrapper.
 
 ```js
-const response = await wallet.getWalletInfo()
-
-console.log(response.result)
+const response = await client.call(
+  'futureMethod',
+  { option: true },
+  { id: 'future-call' }
+)
 ```
 
-Server fields and values are otherwise preserved.
-
-`createWallet()`, `recoverWallet()` and `loadWallet()` return the RPC response.
-Use `client.wallet('Wallet name')` separately to access wallet-specific methods.
-
-Requests made through a single client are sent serially. JSON-RPC batching is
-not implemented.
-
-The client does not automatically retry failed requests or follow HTTP
-redirects.
+Requests sent through one client are serialized, matching Wasabi's request handling. JSON-RPC batch requests, automatic retries and HTTP redirect following are not implemented.
 
 ## Errors
 
-RPC methods may throw the errors below.
+All package error classes extend `WasabiError`.
 
-Set `rejectRpcErrors` in the client constructor to control how JSON-RPC error
-responses are handled.
-
-| Error class | When | Error object |
+| Error class | Cause | Details |
 | --- | --- | --- |
-| `TypeError` | Invalid constructor settings, wallet names, method names, request options or request IDs, or unserializable parameters | `error.message` |
-| `WasabiTransportError` | Connection, proxy, timeout, body-read or transport-cleanup failure, or an RPC call after `close()` | `error.cause` for underlying failures |
-| `WasabiHttpError` | Non-2xx HTTP response | `error.status`, `error.statusText`, `error.body`, `error.method` |
-| `WasabiRpcError` | JSON-RPC error response when `rejectRpcErrors` is `true` | `error.response` contains the complete JSON-RPC error response. `error.message` equals `error.response.error.message`. |
-| `WasabiResponseError` | Invalid JSON, malformed JSON-RPC response or mismatched response ID | `error.cause` is available for JSON parsing failures |
-
-All `Wasabi*` error classes are exported and extend `WasabiError`.
-
-### JSON-RPC errors
-
-By default:
+| `TypeError` | Invalid constructor options, wallet name, method name, request options, request ID or unserializable parameters | The request is not sent. |
+| `WasabiTransportError` | Connection, proxy, timeout, body-read or owned-dispatcher cleanup failure, or a call after `close()` | The underlying failure is in `error.cause`. |
+| `WasabiHttpError` | Non-2xx HTTP response, including an unfollowed redirect | `method`, `status`, `statusText` and response `body`. |
+| `WasabiResponseError` | Invalid JSON, malformed JSON-RPC envelope or a response ID mismatch | A JSON parsing failure is available as `error.cause`. |
+| `WasabiRpcError` | JSON-RPC error response when `rejectRpcErrors` is `true` | `method`, `code`, `data` and the complete `response`. |
 
 ```js
-const client = new WasabiClient({
-  rpcUrl: process.env.WASABI_RPC_URL,
-  rpcUsername: process.env.WASABI_RPC_USERNAME,
-  rpcPassword: process.env.WASABI_RPC_PASSWORD,
-  rejectRpcErrors: true
-})
-```
+import {
+  WasabiClient,
+  WasabiHttpError,
+  WasabiRpcError
+} from 'wasabi-api-node'
 
-a JSON-RPC error response throws `WasabiRpcError`.
-
-The complete server response remains available through:
-
-```js
 try {
   await client.loadWallet(['Missing Wallet'])
 } catch (error) {
-  console.log(error.response)
+  if (error instanceof WasabiRpcError) {
+    console.error(error.code, error.message, error.response)
+  } else if (error instanceof WasabiHttpError) {
+    console.error(error.status, error.statusText)
+  } else {
+    throw error
+  }
 }
 ```
 
-When `rejectRpcErrors` is `false`:
+With `rejectRpcErrors: false`, a valid server-supplied JSON-RPC error envelope is returned unchanged. Transport, HTTP and malformed-response failures still reject.
 
-```js
-const client = new WasabiClient({
-  rpcUrl: process.env.WASABI_RPC_URL,
-  rpcUsername: process.env.WASABI_RPC_USERNAME,
-  rpcPassword: process.env.WASABI_RPC_PASSWORD,
-  rejectRpcErrors: false
-})
+Constructor and wallet-handle validation is synchronous and may throw `TypeError` immediately.
 
-const response = await client.loadWallet(['Missing Wallet'])
+## Debugging
 
-console.log(response.error)
+Diagnostic logging uses the [`debug`](https://www.npmjs.com/package/debug) package and is disabled by default. Enable the `wasabi:*` namespaces before starting the application:
+
+```sh
+DEBUG=wasabi:* node app.js
 ```
 
-the complete JSON-RPC error response is returned instead of throwing
-`WasabiRpcError`.
+| Namespace | Output |
+| --- | --- |
+| `wasabi:rpc` | RPC method start, HTTP completion status and predefined failure category |
 
-Transport, HTTP and malformed-response failures still throw normally.
+Debug output does not include the RPC URL, Basic Authentication credentials, wallet names, request bodies or response bodies.
 
-The constructor and `wallet()` validate their inputs synchronously and may throw
-`TypeError` immediately.
+## Release notes
 
-## TypeScript
+See [GitHub Releases](https://github.com/dutu/wasabi-api-node/releases) for notable changes, fixes and migration notes. A separate changelog is not maintained.
 
-TypeScript declarations are included. See the [TypeScript guide](./docs/typescript.md)
-for typed results, error handling and exported types.
+## Documentation
 
-## Wasabi RPC notes
-
-Wasabi's JSON-RPC server is disabled by default and must be enabled before this
-library can connect to it.
-
-A typical local Wasabi RPC endpoint is:
-
-```text
-http://127.0.0.1:37128/
-```
-
-Authentication is performed using HTTP Basic Authentication.
-
-Wasabi processes RPC requests serially and does not support JSON-RPC batch
-requests. `wasabi-api-node` follows this model and serializes requests made
-through the same client instance.
-
-Amounts returned by Wasabi are expressed in satoshis where specified by the
-Wasabi RPC API.
-
-Refer to the
-[official Wasabi RPC documentation](https://docs.wasabiwallet.io/using-wasabi/RPC.html)
-for RPC server configuration, individual method parameters and response
-definitions.
-
-For development setup and test commands, see [CONTRIBUTING.md](https://github.com/dutu/wasabi-api-node/blob/master/CONTRIBUTING.md).
+* [Advanced usage: SOCKS5 proxies and custom TLS](https://github.com/dutu/wasabi-api-node/blob/master/ADVANCED_USAGE.md)
+* [TypeScript declarations](https://github.com/dutu/wasabi-api-node/blob/master/TYPESCRIPT.md)
+* [Development and testing](https://github.com/dutu/wasabi-api-node/blob/master/DEVELOPMENT.md)
+* [Official Wasabi RPC documentation](https://docs.wasabiwallet.io/using-wasabi/RPC.html)
 
 ## License
 

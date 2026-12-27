@@ -4,6 +4,8 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
+import { format, stripVTControlCharacters } from 'node:util'
+import Debug from 'debug'
 import {
   WasabiClient,
   WasabiError,
@@ -588,6 +590,24 @@ test('reports failures while reading the response body', async (context) => {
     assert.equal(error.cause, cause)
     return true
   })
+})
+
+test('debug output reports request progress without credentials or payloads', async (context) => {
+  const previousNamespaces = Debug.disable()
+  context.after(() => Debug.enable(previousNamespaces))
+  Debug.enable('wasabi:rpc')
+  const messages = []
+  context.mock.method(Debug, 'log', (...args) => {
+    messages.push(stripVTControlCharacters(format(...args)))
+  })
+  mockRpc(context, (request) => ({ jsonrpc: '2.0', id: request.id }))
+
+  await new WasabiClient(credentials).loadWallet(['Private wallet name'])
+
+  const output = messages.join('\n')
+  assert.match(output, /POST loadwallet/u)
+  assert.match(output, /completed \(200\)/u)
+  assert.doesNotMatch(output, /rpc-user|rpc-password|Private wallet name/u)
 })
 
 test('serializes concurrent calls until the preceding response body is consumed', async (context) => {

@@ -1,5 +1,5 @@
 import { Agent } from 'undici'
-import {
+import WasabiDefault, {
   WasabiClient,
   WasabiError,
   WasabiTransportError,
@@ -22,6 +22,10 @@ const credentials = {
   rpcUsername: 'user',
   rpcPassword: 'password'
 }
+const defaultClient: WasabiClient = new WasabiDefault(credentials)
+const namedClient: WasabiClient = new WasabiClient(credentials)
+void defaultClient
+void namedClient
 const options: WasabiRequestOptions = { id: 'request-1' }
 const client = new WasabiClient(credentials)
 const wallet: WasabiWallet<true> = client.wallet('Savings')

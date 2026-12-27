@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
+import Debug from 'debug'
 import { requireWalletName, requireOptions, requireString } from './options.js'
 import { WasabiWallet } from './wasabi-wallet.js'
 import { createProxyDispatcherFactory } from './proxy.js'
@@ -9,6 +10,8 @@ import {
   WasabiResponseError,
   WasabiRpcError
 } from './errors.js'
+
+const dbgRpc = Debug('wasabi:rpc')
 
 const createRpcUrl = function createRpcUrl(rpcUrl) {
   requireString(rpcUrl, 'rpcUrl')
@@ -215,6 +218,8 @@ export class WasabiClient {
     let failure
     let failed = false
 
+    dbgRpc('POST %s', request.method)
+
     try {
       response = await fetch(endpoint, {
         method: 'POST',
@@ -244,10 +249,12 @@ export class WasabiClient {
     }
 
     if (failed) {
+      dbgRpc('POST %s failed (%s)', request.method, failure?.name === 'TimeoutError' ? 'timeout' : 'transport error')
       throw new WasabiTransportError(`Wasabi ${request.method} request failed: ${failure?.message ?? String(failure)}`, { cause: failure })
     }
 
     if (!response.ok) {
+      dbgRpc('POST %s failed (%s)', request.method, `HTTP ${response.status}`)
       throw new WasabiHttpError(request.method, response, body)
     }
 
@@ -256,11 +263,13 @@ export class WasabiClient {
     try {
       payload = JSON.parse(body)
     } catch (cause) {
+      dbgRpc('POST %s failed (%s)', request.method, 'invalid JSON')
       throw new WasabiResponseError(`Wasabi ${request.method} returned invalid JSON`, { cause })
     }
 
     if (payload === null || typeof payload !== 'object' || Array.isArray(payload)
       || payload.jsonrpc !== '2.0' || payload.id !== request.id) {
+      dbgRpc('POST %s failed (%s)', request.method, 'invalid response')
       throw new WasabiResponseError(`Wasabi ${request.method} returned an invalid JSON-RPC envelope or mismatched ID`)
     }
 
@@ -272,14 +281,17 @@ export class WasabiClient {
 
       if (hasResult || error === null || typeof error !== 'object' || Array.isArray(error)
         || !Number.isInteger(error.code) || typeof error.message !== 'string') {
+        dbgRpc('POST %s failed (%s)', request.method, 'invalid RPC error')
         throw new WasabiResponseError(`Wasabi ${request.method} returned an invalid JSON-RPC error`)
       }
 
       if (this.#rejectRpcErrors) {
+        dbgRpc('POST %s failed (%s)', request.method, 'RPC error')
         throw new WasabiRpcError(request.method, payload)
       }
     }
 
+    dbgRpc('POST %s completed (%d)', request.method, response.status)
     return payload
   }
 }

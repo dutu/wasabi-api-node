@@ -1,4 +1,4 @@
-export { WasabiClient } from './wasabi-client.js'
+export { WasabiClient as default, WasabiClient } from './wasabi-client.js'
 export {
   WasabiError,
   WasabiTransportError,
